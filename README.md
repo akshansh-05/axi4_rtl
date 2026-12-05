@@ -138,6 +138,8 @@ All verification collateral, UVM 1800.2 VIPs, coverage databases, and synthesis 
   - **Power (Peak Full-Duplex):** `150.86 mW` dynamic, `0.84 mW` leakage, `151.70 mW` total
   - **Cleanliness:** `0` DRVs, `0` unmapped latches
 
+![Cadence Genus Synthesized Gate-Level Schematic (axi_dma)](docs/figures/genus_synthesized_schematic.png)
+
 ---
 
 ## License
