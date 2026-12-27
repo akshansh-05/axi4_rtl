@@ -10,14 +10,16 @@
 
 This repository contains the synthesizable **Verilog-2001 RTL** for a **Full-Duplex AXI4 Direct Memory Access (DMA) Controller** (`axi_dma`) and an **AXI4 Memory-Mapped RAM Slave** (`axi_ram`), building upon Alex Forencich's MIT-licensed open-source [`verilog-axi`](https://github.com/alexforencich/verilog-axi) core. Acting as a protocol-translation bridge between a 32-bit AMBA AXI4 Memory-Mapped interconnect and independent 32-bit ingress/egress AXI4-Stream channels, the DMA executes concurrent Memory-Mapped-to-Stream (MM2S) reads and Stream-to-Memory-Mapped (S2MM) writes without shared-arbiter stalls.
 
-Following an independent IEEE 1800.2 UVM verification audit and pre-layout logic synthesis in Cadence Genus (companion repository: [`axi4_vip`](https://github.com/akshansh-05/axi4_vip)), this RTL incorporates two verification-driven modifications:
-1. **Top-Level Sideband Pruning (`axi_dma.v`):** Pruned six unused AXI4 lock, cache, and protection sideband outputs (`AWLOCK`, `AWCACHE`, `AWPROT`, `ARLOCK`, `ARCACHE`, `ARPROT`).
-2. **Defect D1 Stream-Drain Fix (`axi_dma_rd.v`):** Gated MM2S completion status retirement until internal pipeline buffers drain and the final `TLAST && TREADY` handshake completes.
+Following an independent IEEE 1800.2 UVM verification audit and pre-layout logic synthesis in Cadence Genus (companion repository [`axi4_vip`](https://github.com/akshansh-05/axi4_vip)), this RTL incorporates two verification-driven modifications.
+1. **Top-Level Sideband Pruning (`axi_dma.v`).** Pruned six unused AXI4 lock, cache, and protection sideband outputs (`AWLOCK`, `AWCACHE`, `AWPROT`, `ARLOCK`, `ARCACHE`, `ARPROT`).
+2. **Defect D1 Stream-Drain Fix (`axi_dma_rd.v`).** Gated MM2S completion status retirement until internal pipeline buffers drain and the final `TLAST && TREADY` handshake completes.
 
 ### Credits
-- **Verification & Audit Author:** Akshansh Chaurasia
-- **Supervisor:** Dr. Rakesh Palisetty
-- **Affiliation:** Department of Electrical Engineering, Shiv Nadar University, Greater Noida, India
+| Role | Details |
+|---|---|
+| Verification & Audit Author | Akshansh Chaurasia |
+| Supervisor | Dr. Rakesh Palisetty |
+| Affiliation | Department of Electrical Engineering, Shiv Nadar University, Greater Noida, India |
 
 ---
 
@@ -53,24 +55,24 @@ axi4_rtl/
 ![Top-Level Full-Duplex AXI4 DMA Subsystem Microarchitecture](docs/figures/fig1_dma_microarchitecture.png)
 
 ### 1. `axi_dma.v` (Top-Level Full-Duplex Wrapper)
-Instantiates decoupled MM2S (`axi_dma_rd`) and S2MM (`axi_dma_wr`) engines with independent descriptor, status, and AXI4-Stream ports sharing the AXI4 Memory-Mapped master interface:
-- **Zero-Bubble Full-Duplex Concurrency:** Read (`AR`/`R`) and write (`AW`/`W`/`B`) paths operate independently with isolated tag namespaces and address-clamping logic.
-- **Global Controls:** Independent `read_enable`, `write_enable`, and `write_abort` controls.
+Instantiates decoupled MM2S (`axi_dma_rd`) and S2MM (`axi_dma_wr`) engines with independent descriptor, status, and AXI4-Stream ports sharing the AXI4 Memory-Mapped master interface.
+- **Zero-Bubble Full-Duplex Concurrency.** Read (`AR`/`R`) and write (`AW`/`W`/`B`) paths operate independently with isolated tag namespaces and address-clamping logic.
+- **Global Controls.** Independent `read_enable`, `write_enable`, and `write_abort` controls.
 
 ### 2. `axi_dma_rd.v` (MM2S Read Engine)
-Fetches blocks from memory (`m_axi_ar*` / `m_axi_r*`) and streams them out on `m_axis_read_data_*`:
-- **Read Command FSM (`AXI_STATE_IDLE`, `AXI_STATE_START`):** Accepts `s_axis_read_desc_*` commands, splits transfers into bursts of at most `AXI_MAX_BURST_LEN` (`16` beats), and clamps bursts at `4KB` page boundaries.
-- **Read Data FSM & Barrel Shifter (`AXIS_STATE_IDLE`, `AXIS_STATE_READ`):** Uses `addr[1:0]` to strip unaligned leading bytes, packs valid bytes into contiguous 32-bit egress words, drives `TKEEP` byte masks on partial tail beats, and asserts `TLAST` on the final beat.
-- **Output FIFO & Defect D1 Stream-Drain Fix:** A half-full throttled output FIFO absorbs downstream `TREADY` stalls with registered outputs, while `m_axis_read_desc_status_valid` is held until the final `TLAST && TREADY` handshake retires.
+Fetches blocks from memory (`m_axi_ar*` / `m_axi_r*`) and streams them out on `m_axis_read_data_*`.
+- **Read Command FSM (`AXI_STATE_IDLE`, `AXI_STATE_START`).** Accepts `s_axis_read_desc_*` commands, splits transfers into bursts of at most `AXI_MAX_BURST_LEN` (`16` beats), and clamps bursts at `4KB` page boundaries.
+- **Read Data FSM & Barrel Shifter (`AXIS_STATE_IDLE`, `AXIS_STATE_READ`).** Uses `addr[1:0]` to strip unaligned leading bytes, packs valid bytes into contiguous 32-bit egress words, drives `TKEEP` byte masks on partial tail beats, and asserts `TLAST` on the final beat.
+- **Output FIFO & Defect D1 Stream-Drain Fix.** A half-full throttled output FIFO absorbs downstream `TREADY` stalls with registered outputs, while `m_axis_read_desc_status_valid` is held until the final `TLAST && TREADY` handshake retires.
 
 ### 3. `axi_dma_wr.v` (S2MM Write Engine)
-Consumes `s_axis_write_data_*` packets and commits them to memory (`m_axi_aw*` / `m_axi_w*` / `m_axi_b*`):
-- **5-State Write FSM:** `STATE_IDLE`, `STATE_START`, `STATE_WRITE`, `STATE_FINISH_BURST` (pads remaining committed beats with `WSTRB = 4'b0000` on early `TLAST` truncation), and `STATE_DROP_DATA` (drains excess stream beats beyond descriptor length without hanging the source).
-- **2-Stage Skid Pipeline & Output FIFO:** Absorbs downstream `m_axi_wready` stalls without dropping incoming stream beats.
-- **Dynamic `WSTRB` Masking & 32-Entry Status FIFO:** Masks unaligned first/last byte lanes so neighboring memory words remain untouched, tracks up to 32 in-flight write bursts via an internal credit counter, and retires actual transferred byte count and tag upon `B` responses.
+Consumes `s_axis_write_data_*` packets and commits them to memory (`m_axi_aw*` / `m_axi_w*` / `m_axi_b*`).
+- **5-State Write FSM.** `STATE_IDLE`, `STATE_START`, `STATE_WRITE`, `STATE_FINISH_BURST` (pads remaining committed beats with `WSTRB = 4'b0000` on early `TLAST` truncation), and `STATE_DROP_DATA` (drains excess stream beats beyond descriptor length without hanging the source).
+- **2-Stage Skid Pipeline & Output FIFO.** Absorbs downstream `m_axi_wready` stalls without dropping incoming stream beats.
+- **Dynamic `WSTRB` Masking & 32-Entry Status FIFO.** Masks unaligned first/last byte lanes so neighboring memory words remain untouched, tracks up to 32 in-flight write bursts via an internal credit counter, and retires actual transferred byte count and tag upon `B` responses.
 
 ### 4. Hardware 4KB Page-Boundary Clamping (ARM Rule A3.4.1)
-Both engines compute remaining bytes to the next `4KB` boundary (`B_pg = 4096 - addr[11:0]`) and clamp every burst:
+Both engines compute remaining bytes to the next `4KB` boundary (`B_pg = 4096 - addr[11:0]`) and clamp every burst as follows.
 ```text
 n     = min(rem_len, B_pg, 64 - addr[1:0])
 AxLEN = ceil((addr[1:0] + n) / 4) - 1
@@ -109,7 +111,7 @@ Any transfer crossing a `4KB` edge is automatically split into one burst ending 
 
 ## Defect D1 Discovery & Rectification
 
-Testing the baseline RTL under downstream egress backpressure (`tready = 0`) exposed a protocol hazard in `axi_dma_rd.v`: completion (`s_valid`) pulsed immediately after `m_axi_rlast` at `t = 1035 ns`, while `9 of 16` stream beats remained buffered across the stall—`110 ns` (`11` clock cycles at `100 MHz`) before `_tlast` asserted at `t = 1145 ns` and `120 ns` (`12` clock cycles) before the final handshake retired at `t = 1155 ns`. Software observing that premature pulse could treat the transfer as delivered while beats were still buffered inside the DMA.
+Testing the baseline RTL under downstream egress backpressure (`tready = 0`) exposed a protocol hazard in `axi_dma_rd.v`, where completion (`s_valid`) pulsed immediately after `m_axi_rlast` at `t = 1035 ns`, while `9 of 16` stream beats remained buffered across the stall. That was `110 ns` (`11` clock cycles at `100 MHz`) before `_tlast` asserted at `t = 1145 ns` and `120 ns` (`12` clock cycles) before the final handshake retired at `t = 1155 ns`. Software observing that premature pulse could treat the transfer as delivered while beats were still buffered inside the DMA.
 
 | Baseline Core (`t = 1035 ns` premature `s_valid`) | Rectified Core (`t = 275 ns` synchronized drain) |
 |---|---|
@@ -123,13 +125,13 @@ Gating `axi_dma_rd.v` status retirement until the burst finishes, output buffers
 
 All UVM 1800.2 VIPs, regression scripts, coverage databases, and synthesis reports live in the companion [`axi4_vip`](https://github.com/akshansh-05/axi4_vip) repository.
 
-- **UVM 1800.2 Verification (Cadence Xcelium / IMC):**
-  - **21-Scenario vPlan (`55` sub-scenarios):** 6 MM2S Read + 11 S2MM Write + 4 Orthogonal Concurrency tests.
-  - **Coverage Closure:** **100.0%** Functional (`172/172` bins, 12 covergroups), **100.0%** FSM (`21/21` states + arcs), **97.13%** Post-Waiver Block (`203/209`), **94.51%** Expression (`86/91`), **92.43%** Toggle (`1490/1612`), **94.69%** Code Avg, **97.35%** Overall Avg.
-- **Pre-Layout Logic Synthesis (Cadence Genus 20.11, `tutorial.lib`, `AL_LARGE` wireload, unspecified node, vectorless):**
-  - **Target Clock:** `166.67 MHz` (`Tclk = 6.000 ns`, `100 ps` uncertainty, `1.200 ns` I/O delays).
-  - **Timing:** `+0.836 ns` WNS (`+836.1 ps`, 13.9% margin), `0.000 ns` TNS, `Fmax = 193.65 MHz` (`Tmin = 5.164 ns`, 32-stage critical path `4.964 ns` from ingress stream byte-enable to status FIFO length register).
-  - **Library-Specific Estimates:** `54,612.0 um²` total cell area (`63.45%` S2MM, `36.55%` MM2S; `51.1%` sequential area), `30,749` cells (`4,652` sequential = `15.1%`, `26,097` combinational), `150.86 mW` vectorless dynamic switching power (`0` DRVs, `0` unmapped latches).
+- **UVM 1800.2 Verification (Cadence Xcelium / IMC).**
+  - **21-Scenario vPlan (`55` sub-scenarios).** 6 MM2S Read + 11 S2MM Write + 4 Orthogonal Concurrency tests.
+  - **Coverage Closure.** **100.0%** Functional (`172/172` bins, 12 covergroups), **100.0%** FSM (`21/21` states + arcs), **97.13%** Post-Waiver Block (`203/209`), **94.51%** Expression (`86/91`), **92.43%** Toggle (`1490/1612`), **94.69%** Code Avg, **97.35%** Overall Avg.
+- **Pre-Layout Logic Synthesis (Cadence Genus 20.11, `tutorial.lib`, `AL_LARGE` wireload, unspecified node, vectorless).**
+  - **Target Clock.** `166.67 MHz` (`Tclk = 6.000 ns`, `100 ps` uncertainty, `1.200 ns` I/O delays).
+  - **Timing.** `+0.836 ns` WNS (`+836.1 ps`, 13.9% margin), `0.000 ns` TNS, `Fmax = 193.65 MHz` (`Tmin = 5.164 ns`, 32-stage critical path `4.964 ns` from ingress stream byte-enable to status FIFO length register).
+  - **Library-Specific Estimates.** `54,612.0 um²` total cell area (`63.45%` S2MM, `36.55%` MM2S, and `51.1%` sequential area), `30,749` cells (`4,652` sequential = `15.1%`, `26,097` combinational), `150.86 mW` vectorless dynamic switching power (`0` DRVs, `0` unmapped latches).
 
 ![Cadence Genus Synthesized Gate-Level Schematic (axi_dma)](docs/figures/genus_synthesized_schematic.png)
 
