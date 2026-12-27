@@ -1,9 +1,9 @@
 # AXI4 Full-Duplex DMA Controller & AXI4 RAM RTL IP Cores
 
-[![Language](https://img.shields.io/badge/Language-Verilog--2001-blue.svg)](https://en.wikipedia.org/wiki/Verilog)
+[![Language](https://img.shields.io/badge/Language-Verilog--2001-blue)](https://en.wikipedia.org/wiki/Verilog)
 [![Protocol](https://img.shields.io/badge/Protocol-AXI4%20%7C%20AXI4--Stream-orange.svg)](https://developer.arm.com/documentation/ihi0022/h)
 [![Verification](https://img.shields.io/badge/UVM%201800.2-100%25%20Functional%20%7C%2097.13%25%20Block-brightgreen.svg)](https://github.com/akshansh-05/axi4_vip)
-[![Synthesis](https://img.shields.io/badge/Cadence%20Genus-166.67%20MHz%20%7C%20%2B836.1%20ps%20WNS-informational.svg)]()
+[![Synthesis](https://img.shields.io/badge/Cadence%20Genus-166.67%20MHz%20%7C%20%2B836.1%20ps%20WNS-informational)](#verification--pre-layout-synthesis-summary)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ## Overview
