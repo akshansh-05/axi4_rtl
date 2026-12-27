@@ -14,6 +14,18 @@ Following an independent IEEE 1800.2 UVM verification audit and pre-layout logic
 1. **Top-Level Sideband Pruning (`axi_dma.v`).** Pruned six unused AXI4 lock, cache, and protection sideband outputs (`AWLOCK`, `AWCACHE`, `AWPROT`, `ARLOCK`, `ARCACHE`, `ARPROT`).
 2. **Defect D1 Stream-Drain Fix (`axi_dma_rd.v`).** Gated MM2S completion status retirement until internal pipeline buffers drain and the final `TLAST && TREADY` handshake completes.
 
+### Project Snapshot
+
+| Aspect | Summary |
+|---|---|
+| Design Language | Synthesizable Verilog-2001 (`2,438` lines across `4` RTL files) |
+| Architecture | Full-duplex 32-bit AXI4 DMA (`MM2S` + `S2MM`) and AXI4 RAM slave |
+| Key Compliance | ARM Rule A3.4.1 `4KB` clamping, unaligned barrel shifting, dynamic `WSTRB` |
+| Verification Audit | IEEE 1800.2 UVM ([`axi4_vip`](https://github.com/akshansh-05/axi4_vip)), `21` tests (`55` sub-scenarios) |
+| Defect Found & Fixed | Defect D1 premature `s_valid` completion under egress backpressure |
+| Coverage Closure | `100.0%` Functional (`172/172`), `100.0%` FSM (`21/21`), `97.13%` Block |
+| Pre-Layout Synthesis | Cadence Genus 20.11, `166.67 MHz`, `+836.1 ps` WNS, `0` DRVs |
+
 ### Credits
 | Role | Details |
 |---|---|
@@ -134,6 +146,18 @@ All UVM 1800.2 VIPs, regression scripts, coverage databases, and synthesis repor
   - **Library-Specific Estimates.** `54,612.0 um²` total cell area (`63.45%` S2MM, `36.55%` MM2S, and `51.1%` sequential area), `30,749` cells (`4,652` sequential = `15.1%`, `26,097` combinational), `150.86 mW` vectorless dynamic switching power (`0` DRVs, `0` unmapped latches).
 
 ![Cadence Genus Synthesized Gate-Level Schematic (axi_dma)](docs/figures/genus_synthesized_schematic.png)
+
+---
+
+## Documentation Index
+
+| Document | Contents |
+|---|---|
+| [`docs/dma_rtl_microarch_spec.md`](docs/dma_rtl_microarch_spec.md) | Detailed MM2S, S2MM, and Defect D1 microarchitectural specification |
+| [`docs/dma_uvm_env_spec.md`](docs/dma_uvm_env_spec.md) | UVM environment integration and verification topology overview |
+| [`docs/dma_scoreboard_doc.md`](docs/dma_scoreboard_doc.md) | Five-stage autonomous scoreboard design and protocol invariants |
+| [`docs/axi_dma_synthesis_report.md`](docs/axi_dma_synthesis_report.md) | Cadence Genus 20.11 pre-layout timing, area, and power report |
+| [`axi4_vip`](https://github.com/akshansh-05/axi4_vip) | Companion UVM verification suite, VIP packages, vPlan, and waivers |
 
 ---
 
